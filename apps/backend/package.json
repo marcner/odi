@@ -5,10 +5,10 @@
   "private": true,
   "scripts": {
     "payload": "payload",
-    "dev:engine": "bun run src/index.ts",
-    "dev:admin": "bun run next dev -p 3001",
-    "build:engine": "bun run build src/index.ts --outdir ./dist --target bun",
-    "build:admin": "bun run next build",
+    "dev:engine": "bun src/index.ts",
+    "dev:admin": "next dev -p 3001",
+    "build:engine": "bun build src/index.ts --outdir ./dist --target bun",
+    "build:admin": "next build",
     "build": "bun run build:engine && bun run build:admin",
     "start": "bun dist/index.js",
     "generate:types": "payload generate:types"
