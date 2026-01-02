@@ -8,6 +8,10 @@ export const Users: CollectionConfig = {
   auth: true,
   fields: [
     // Email added by default
-    // Add more fields as needed
+    {
+    	name: 'avatar',
+    	type: 'upload',
+    	relationTo: 'media', // Links user to a media file
+    },
   ],
 }

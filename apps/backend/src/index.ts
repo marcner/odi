@@ -1,18 +1,41 @@
 import { Elysia } from 'elysia'
 import { getPayload } from 'payload'
 import config from '../payload.config'
+import { staticPlugin } from '@elysiajs/static'
 
-// 1. Initialize the Payload Brain (Local API)
+// Initialize the Payload Brain (Local API)
 // This is the direct line to the DB
 const payload = await getPayload({ config })
 
 const app = new Elysia()
+  .use(staticPlugin({
+  	assets: 'media',
+  	prefix: '/media' // Matches media collection 'staticURL'
+  }))
 
   // Basic Health Check
   .get('/', () => ({ status: 'Elysia Engine is Running' }))
 
-  // 2. High-Performance User Route
-  .get('/users', async ({ headers, error }) => {
+  // Profile page
+  .get('/me', async ({ headers }) => {
+  	const standardHeaders = new Headers(headers as Record<string, string>);
+
+  	// Identify who is asking
+  	const { user } = await payload.auth({ headers: standardHeaders });
+
+    // Fetch the full user object including any hidden or specialized fields
+    // Payload's Local API is much faster than fetching over the network
+  	if (!user) return null;
+
+	return await payload.findByID({
+		collection: 'users',
+		id: user.id,
+		depth: 1,
+	});
+  })
+
+  // High-Performance User Route
+  .get('/users', async ({ headers, set }) => {
     // Convert the plain object into a proper Headers object
     const standardHeaders = new Headers(headers as Record<string, string>);
 
@@ -31,16 +54,17 @@ const app = new Elysia()
 	      user,                   // The Local API now know WHO is asking
 	      overrideAccess: false,  // This forces Payload to run the Access Control logic
 	    });
-	    
+
     	return users;
-    	
+
     } catch (e) {
-    	return error(401, "Unauthorized access to user list");
+        set.status = 401; // use 'set' to define the error state
+    	return { message: "Unauthorized access to user list" };
     }
-    	
+
   })
 
-  // 3. Example: Get a specific user by ID
+  // Example: Get a specific user by ID
   .get('/users/:id', async ({ params: { id } }) => {
     return await payload.findByID({
       collection: 'users',
@@ -72,6 +96,7 @@ const app = new Elysia()
 
   .post('/logout', async ({ headers, set }) => {
   	const standardHeaders = new Headers( headers as Record<string, string>);
+  	const { user } = await payload.auth({ headers: standardHeaders });
 
   	// This function clears the 'payload-token' cookie
   	// and invalidates the session in the database
@@ -85,10 +110,54 @@ const app = new Elysia()
     } catch (error) {
     }
 
+    if (user) {
+
+    	await payload.update({
+    		collection: 'users',
+    		id: user.id,
+    		data: { sessions: [] }
+    	});
+    }
+
   	// Extract the 'Set-Cookie' instruction from Payload's result
   	// Payload returns headers in the result of the logout operation
     set.headers['Set-Cookie'] = 'payload-token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax';
   	return { success : true};
+  })
+
+  .post('/upload-avatar', async ({ body, headers, set }) => {
+  	const standardHeaders = new Headers(headers as Record<string, string>);
+  	const { user } = await payload.auth({ headers: standardHeaders});
+
+  	if (!user) {
+		set.status =  401;
+		return { message: 'Unauthorized' };
+	}
+
+  	const { file } = body as  { file: File };
+
+	// Create the Media record
+	const media = await payload.create({
+		collection: 'media',
+		data: {
+			alt: file.name,
+		},
+		draft: false, // Add this to satisfy the required property error
+		file: {
+			data: Buffer.from(await file.arrayBuffer()),
+			name: file.name,
+			mimetype: file.type,
+			size: file.size,
+		},
+	}) as any; // Casting to 'any' here bypasses the deep nested type mismatch for the result
+
+	return await payload.update({
+  		collection:'users',
+  		id: user.id,
+  		data: {
+  			avatar: media.id,
+  		}
+  	})
   })
 
   .listen(3000)

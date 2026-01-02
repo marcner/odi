@@ -18,6 +18,8 @@
     {/each}
 </ul>
 
+<p>View my <a href="/profile">profile</a></p>
+
 {#if !data.users.length}
     <form method="POST" action="?/login">
         <input name="email" type="email" placeholder="Admin Email" required />
